@@ -44,6 +44,14 @@ type GristColInfo = {
 };
 
 /**
+ * The result of an inspection of current document
+ */
+type InspectResult = {
+    colInfoByColIdByTableId: Map<string, Map<string, GristColInfo>>
+    summaryTablesIds: Array<string>
+}
+
+/**
  * An internal Grist list value
  */
 type GristListValue = ["L", ...number[]];
@@ -860,8 +868,8 @@ class ArchiveImporterFactory {
      */
     async create(docApi: grist.GristDocAPI, parameters: ExpImpParameters): Promise<ArchiveImporter> {
         const tokenInfo = await docApi.getAccessToken({readOnly: false});
-        const colInfoByColIdByTableId = await this.#findColInfoByColIdByTableId(docApi);
-        return new ArchiveImporter(docApi, colInfoByColIdByTableId, tokenInfo, parameters);
+        const inspectResult = await this.#inspectCurrentDocument(docApi);
+        return new ArchiveImporter(docApi, inspectResult, tokenInfo, parameters);
     }
 
     /**
@@ -870,15 +878,16 @@ class ArchiveImporterFactory {
      * @param {grist.GristDocAPI} docApi - doc api.
      * @returns {Promise<Map<string, Map<string, GristColInfo>>>}
      */
-    async #findColInfoByColIdByTableId(
-        docApi: grist.GristDocAPI): Promise<Map<string, Map<string, GristColInfo>>> {
-        const colTypeByColIdByTableId = new Map<string, Map<string, GristColInfo>>();
+    async #inspectCurrentDocument(
+        docApi: grist.GristDocAPI): Promise<InspectResult> {
         const gristColumns = await docApi.fetchTable("_grist_Tables_column");
         const gristTables = await docApi.fetchTable("_grist_Tables");
+
+        const colInfoByColIdByTableId = new Map<string, Map<string, GristColInfo>>();
         gristColumns.parentId.forEach((parentId: grist.CellValue, index: number, _arr: grist.CellValue[]) => {
             const tableIndex = gristTables.id.findIndex((id: number) => id === (parentId as number));
             const tableId = gristTables.tableId[tableIndex];
-            const colTypeByColId = getOrInsert(colTypeByColIdByTableId, tableId, new Map<string, GristColInfo>());
+            const colTypeByColId = getOrInsert(colInfoByColIdByTableId, tableId, new Map<string, GristColInfo>());
             const colId = gristColumns.colId[index] as string;
             const colType = gristColumns.type[index] as string;
             const isFormula = gristColumns.isFormula[index] as boolean;
@@ -891,7 +900,19 @@ class ArchiveImporterFactory {
             };
             colTypeByColId.set(colId, colInfo);
         });
-        return colTypeByColIdByTableId;
+
+        const summaryTablesIds = Array<string>();
+        gristTables.tableId.forEach((tableId: grist.CellValue, index: number, _arr: grist.CellValue[]) => {
+            const summarySourceTable = gristTables.summarySourceTable[index] as number;
+            if (summarySourceTable > 0) {
+                summaryTablesIds.push(tableId as string);
+            }
+        });
+        console.error(summaryTablesIds);
+        return {
+            colInfoByColIdByTableId: colInfoByColIdByTableId,
+            summaryTablesIds: summaryTablesIds
+        };
     }
 }
 
@@ -907,8 +928,8 @@ const REF_REGEXP = new RegExp("^Ref:(.*)$");
 class ArchiveImporter {
     /** the Grist docApi */
     docApi: grist.GristDocAPI;
-    /** the col info by col id by table id **of the current document** */
-    colInfoByColIdByTableId: Map<string, Map<string, GristColInfo>>;
+    /** the inspect result **of the current document** */
+    inspectResult: InspectResult;
     /** the Grist token */
     tokenInfo: grist.AccessTokenResult;
     /** the internal parameters */
@@ -916,14 +937,14 @@ class ArchiveImporter {
 
     /**
      * @param {grist.GristDocAPI} docApi - Grist docApi.
-     * @param {Map<string, Map<string, GristColInfo>>} colInfoByColIdByTableId - col info by col id by table unique identifier **of the current document**.
+     * @param {InspectResult} inspectResult - the inspect result of the current document
      * @param {grist.AccessTokenResult} tokenInfo - Grist token.
      * @param {ExpImpParameters} parameters - internal parameters.
      */
     constructor(
-        docApi: grist.GristDocAPI, colInfoByColIdByTableId: Map<string, Map<string, GristColInfo>>, tokenInfo: grist.AccessTokenResult, parameters: ExpImpParameters) {
+        docApi: grist.GristDocAPI, inspectResult: InspectResult, tokenInfo: grist.AccessTokenResult, parameters: ExpImpParameters) {
         this.docApi = docApi;
-        this.colInfoByColIdByTableId = colInfoByColIdByTableId;
+        this.inspectResult = inspectResult;
         this.tokenInfo = tokenInfo;
         this.parameters = parameters;
     }
@@ -1030,7 +1051,8 @@ class ArchiveImporter {
     async #findUsingIdsByUsedId(): Promise<Map<string, Set<string>>> {
         const usingIdsByUsedId = new Map<string, Set<string>>();
 
-        for (let [tableId, colInfoByColId] of this.colInfoByColIdByTableId.entries()) {
+        const colInfoByColIdByTableId = this.inspectResult.colInfoByColIdByTableId;
+        for (let [tableId, colInfoByColId] of colInfoByColIdByTableId.entries()) {
             for (let [colId, colInfo] of colInfoByColId.entries()) {
                 const refListM = colInfo.colType.match(REF_LIST_REGEXP);
                 if (refListM !== null) {
@@ -1088,14 +1110,19 @@ class ArchiveImporter {
         const addActions = Array<grist.UserAction>();
 
         for (let tableId of archive.tablesIds) {
-            output.next(t("Table", {tableId: tableId}));
             if (tableId === this.parameters.metaTableId) {
                 if (importOptions.ignoreMeta) {
                     console.warn(`GrEI: Ignore table Meta from the archive`);
                     continue;
                 }
             }
-            if (!this.colInfoByColIdByTableId.has(tableId)) {
+            if (this.inspectResult.summaryTablesIds.includes(tableId)) {
+                console.warn(`GrEI: Ignore summary table ${tableId}`);
+                continue;
+            }
+            output.next(t("Process table", {tableId: tableId}));
+            const colInfoByColIdByTableId = this.inspectResult.colInfoByColIdByTableId;
+            if (!colInfoByColIdByTableId.has(tableId)) {
                 if (importOptions.ignoreExtraTables) {
                     console.warn(`GrEI: Ignore extra table ${tableId} from the archive`);
                     continue;
@@ -1103,7 +1130,7 @@ class ArchiveImporter {
                     throw Error();
                 }
             }
-            const colInfoByColId = this.colInfoByColIdByTableId.get(tableId);
+            const colInfoByColId = colInfoByColIdByTableId.get(tableId);
             if (colInfoByColId === undefined) {
                 continue;
             }
@@ -1135,10 +1162,11 @@ class ArchiveImporter {
     async #buildUpdateRefsActions(
         archive: Archive, newIdsByTableId: Map<string, number[]>, newIdByOldIdByTableId: Map<string, Map<number, number>>): Promise<grist.UserAction[]> {
         const options = this.parameters.importOptions;
+        const colInfoByColIdByTableId = this.inspectResult.colInfoByColIdByTableId;
 
         const updateActions = Array<grist.UserAction>();
         for (let [tableId, table] of archive.tableEntries()) {
-            let colInfoByColId = this.colInfoByColIdByTableId.get(tableId);
+            let colInfoByColId = colInfoByColIdByTableId.get(tableId);
             if (colInfoByColId === undefined) {
                 continue;
             }
@@ -1310,9 +1338,10 @@ class ArchiveImporter {
      * @returns {Promise<grist.UserAction[]>}
      */
     async #buildUpdateTriggerActions(archive: Archive, newIdsByTableId: Map<string, number[]>): Promise<grist.UserAction[]> {
+        const colInfoByColIdByTableId = this.inspectResult.colInfoByColIdByTableId;
         const updateActions = Array<grist.UserAction>();
         for (let [tableId, table] of archive.tableEntries()) {
-            let colInfoByColId = this.colInfoByColIdByTableId.get(tableId);
+            let colInfoByColId = colInfoByColIdByTableId.get(tableId);
             if (colInfoByColId === undefined) {
                 continue;
             }

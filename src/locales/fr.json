@@ -18,6 +18,7 @@
   "Write trigger formula columns": "Écriture des colonnes formule d'initialisation",
   "Following dependencies have been found": "Les dépendances suivantes ont été identifiées : {{text}}. Utilisez 'table.lookupOne()' pour des dépendances faibles",
   "Table":  "Table {{tableId}}",
+  "Process table": "Traite la table {{tableId}}",
   "Finalization": "Finalisation",
   "End of import": "Fin de l'import",
 

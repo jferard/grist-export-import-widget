@@ -18,6 +18,7 @@
   "Write trigger formula columns": "Write trigger formula columns",
   "Following dependencies have been found": "Following dependencies have been found : {{text}}. Use 'table.lookupOne()' to have weak dependencies",
   "Table":  "Table {{tableId}}",
+  "Process table": "Process table {{tableId}}",
   "Finalization": "Finalization",
   "End of import": "End of import",
 
