@@ -8,7 +8,7 @@ Licensed under the Apache License, Version 2.0.
 tools that are published as templates.**
 
 > [!TIP]
-> Direct link to the library (URL to copy paste to Grist): `https://jferard.github.io/grist/export-import/exp_imp.js`
+> Direct link to the library : `https://jferard.github.io/grist/export-import/exp_imp.js`
 
 When you provide a template, the users instantiate the template and get
 their own version of the tool. This means that several tools, coming
