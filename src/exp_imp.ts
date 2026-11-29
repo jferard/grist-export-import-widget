@@ -103,6 +103,9 @@ export type ExpImpUserParameters = {
     /** the `id` of the HTML import input (default=`"import"`) */
     importId?: string
 
+    /** the `tableId` of the Grist Meta table (default=`"_Meta"`) */
+    metaTableId?: string
+
     /** a custom output object (default=`new ConsoleOutput()`)*/
     output?: Output
 
@@ -134,6 +137,7 @@ export type ExpImpUserParameters = {
 export type ExpImpParameters = {
     exportId: string
     importId: string
+    metaTableId: string
     output: Output
     getArchiveName: () => string
     before: (docApi: grist.GristDocAPI) => Promise<void>
@@ -143,12 +147,6 @@ export type ExpImpParameters = {
     importOptions: ExpImpImportOptions
     translate: (key: string, vars?: any) => string;
 }
-
-/**
- * The name of Meta table
- * @constant META_TABLE
- */
-const META_TABLE = "Meta";
 
 /**
  * The name of default "Version" column
@@ -284,6 +282,12 @@ class ArchiveCreator {
      */
     async #addTables(writer: ZipWriter<"blob">) {
         const tablesIds = await this.docApi.listTables();
+        const metaTableId = this.parameters.metaTableId;
+        if (!tablesIds.includes(metaTableId)) {
+            console.error(`GrEI: Missing Meta table: ${metaTableId}`);
+            throw new Error(`GrEI: Missing Meta table: ${metaTableId}`);
+        }
+
         for (const tableId of tablesIds) {
             await writer.add({
                 path: `table/${tableId}.json`,
@@ -472,14 +476,18 @@ export class Archive {
     /** the tableId to overwrite */
     tablesIdsToOverwrite: Array<string>;
 
+    /** the Meta tableId */
+    metaTableId: string
+
     /**
      * @param {Map<string, any>} tableById - the map of tables (Grist TableData) by tableId in the archive
      * @param {Map<number, ExpImpAttachmentData>} attachmentDataById - the map of attachments (internal format)
      * by number in the archive.
      */
-    constructor(tableById: Map<string, any>, attachmentDataById: Map<number, ExpImpAttachmentData>) {
+    constructor(tableById: Map<string, any>, attachmentDataById: Map<number, ExpImpAttachmentData>, metaTableId: string ) {
         this.tableById = tableById;
         this.attachmentDataById = attachmentDataById;
+        this.metaTableId = metaTableId;
         this.tablesIdsToOverwrite = [];
     }
 
@@ -504,24 +512,26 @@ export class Archive {
      * @returns {ExpImpMeta}
      */
     get meta(): ExpImpMeta {
-        const meta = this.tableById.get(META_TABLE);
+        const meta = this.tableById.get(this.metaTableId);
         return tableToMeta(meta);
     }
 
     /**
      * Returns the ids of the tables in the archive.
+     * Does *not* return the Meta tableId
      * @returns {IteratorObject<string>}
      */
     get tablesIds(): IteratorObject<string> {
-        return this.tableById.keys().filter((tableId) => tableId !== META_TABLE);
+        return this.tableById.keys().filter((tableId) => tableId !== this.metaTableId);
     }
 
     /**
      * Returns the tables entries (tableId, table data) of the archive.
+     * Does *not* return the Meta tableId
      * @returns {IteratorObject<[string, grist.TableData]>}
      */
     tableEntries(): IteratorObject<[string, grist.TableData]> {
-        return this.tableById.entries().filter(([tableId, _table], _tableIdx) => tableId !== META_TABLE);
+        return this.tableById.entries().filter(([tableId, _table], _tableIdx) => tableId !== this.metaTableId);
     }
 
     // begin user funcs
@@ -812,7 +822,7 @@ class ArchiveReader {
             }
         }
 
-        return new Archive(tableById, attachmentDataById);
+        return new Archive(tableById, attachmentDataById, this.parameters.metaTableId);
     }
 
     /**
@@ -945,7 +955,7 @@ class ArchiveImporter {
      * @returns {Promise<ExpImpMeta>}
      */
     async #fetchMeta(): Promise<ExpImpMeta> {
-        const meta = await this.docApi.fetchTable(META_TABLE);
+        const meta = await this.docApi.fetchTable(this.parameters.metaTableId);
         return tableToMeta(meta);
     }
 
@@ -1079,7 +1089,7 @@ class ArchiveImporter {
 
         for (let tableId of archive.tablesIds) {
             output.next(t("Table", {tableId: tableId}));
-            if (tableId === META_TABLE) {
+            if (tableId === this.parameters.metaTableId) {
                 if (importOptions.ignoreMeta) {
                     console.warn(`GrEI: Ignore table Meta from the archive`);
                     continue;
@@ -1393,7 +1403,7 @@ class ArchiveImporter {
      * @returns {Promise<string>}
      */
     async getCurTemplateId(): Promise<string> {
-        const metaTable = await this.docApi.fetchTable(META_TABLE);
+        const metaTable = await this.docApi.fetchTable(this.parameters.metaTableId);
         return metaTable[COL_TEMPLATE_ID][0] as string;
     }
 
@@ -1403,7 +1413,7 @@ class ArchiveImporter {
      * @returns {Promise<string>}
      */
     async getCurVersion(): Promise<string> {
-        const metaTable = await this.docApi.fetchTable(META_TABLE);
+        const metaTable = await this.docApi.fetchTable(this.parameters.metaTableId);
         return metaTable[COL_VERSION][0] as string;
     }
 }
@@ -1626,6 +1636,7 @@ const defaultImportOptions: ExpImpImportOptions = {
 const defaultExpImpParameters: ExpImpParameters = {
     exportId: "export",
     importId: "import",
+    metaTableId: "_Meta",
     output: new ConsoleOutput(),
     getArchiveName: defaultGetArchiveName,
     before: defaultBefore,
