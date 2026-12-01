@@ -624,7 +624,7 @@ export class Archive {
     }
 
     /**
-     * **User function**: Renames a table.
+     * **User function**: Renames a table. Overwrites the destTableId if it exists.
      * @param {string} srcTableId - src table unique identifier.
      * @param {string} destTableId - dest table unique identifier.
      */
@@ -633,6 +633,9 @@ export class Archive {
         if (table === undefined) {
             console.warn(`GrEI: Table ${srcTableId} not found`);
             return;
+        }
+        if (this.tableById.has(destTableId)) {
+            console.warn(`GrEI: Table ${destTableId} will be overwritten`);
         }
 
         this.tableById.delete(srcTableId);
