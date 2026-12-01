@@ -36,8 +36,8 @@ les opérations les plus courantes.
 ## Démarrage rapide
 Créez un document Grist vierge.
 
-### La table "Meta"
-Remplacez la "Table1" par une table "Meta" (respectez bien la casse) avec les deux colonnes suivantes :
+### La table `_Meta`
+Remplacez la `Table1` par une table `_Meta` (respectez bien la casse) avec les deux colonnes suivantes :
 * `TemplateId` (l'identifiant de l'outil)
 * `Version` : la version de l'outil.
 
@@ -67,6 +67,7 @@ Ouvrez la configuration du widget et remplacez le HTML par :
 ```
 
 et le JavasScript par :
+
 ```javascript
 expimp.register({});
 ```
@@ -76,12 +77,12 @@ Vous verrez un bouton "Export" et un bouton de sélection d'un fichier dans le w
 
 Cliquez sur l'export : une archive `export_YYYY-MM-DDThh_mm_ss.sssZ.zip` devrait apparaître dans vos téléchargements. 
 Elle ne contient qu'un dossier `table` dans lequel se trouve la table
-`Meta.json`.
+`_Meta.json`.
 
 Cliquez sur le sélecteur de fichier et sélectionnez l'archive précédemment crée. Il ne se passe rien, car :
 
 > [!IMPORTANT]
-> La table `Meta` du document cible n'est jamais modifiée à l'import. Cette table est enregistrée dans l'archive pour
+> La table `_Meta` du document cible n'est jamais modifiée à l'import. Cette table est enregistrée dans l'archive pour
 > identifier l'orgine (outil et version) de l'archive, mais n'est pas écrite.
 
 ## Plus de tables
@@ -100,23 +101,29 @@ Si vous exportez, puis importez à nouveau, vous constaterez que la table contie
 |          1 | foo     |
 
 ### Quelques précisions
-Lorsqu'on procède à un export puis un import, on l'a vu, les lignes sont dupliquées. Mais avec quelques subtilités :
+Lorsqu'on procède à un export puis un import, on l'a vu, les lignes sont dupliquées. Quelques points 
+d'attention :
 
-* La table `Meta` n'est pas modifiée : elle ne contient toujours qu'une ligne.
-* Les tables de totalisation ne sont pas modifiées : les lignes ne sont pas dupliquées.
-* Les pièces jointes sont copiées : deux lignes, l'ancienne et la nouvelle, avec la "même" pièce jointe  
+* (1) La table `_Meta` n'est pas modifiée : elle ne contient toujours qu'une ligne. La table `_Meta` de l'archive
+  sert uniquement à récupérer de l'information sur la version de l'archive.
+* (2) Les tables de totalisation sont ignorées. Leur présence dans l'archive sert uniquement à titre d'information, par 
+  ex. pour prendre des décisions au moment de l'import.
+* (3) Les pièces jointes sont copiées : deux lignes, l'ancienne et la nouvelle, avec la "même" pièce jointe  
   stockent en réalité deux copies indépendantes du document.
-* Les références sont copiées : deux lignes, l'ancienne et la nouvelle, avec une référence vers une autre
+* (4) Les références sont copiées : deux lignes, l'ancienne et la nouvelle, avec une référence vers une autre
   table, visent respectivement l'ancienne et la nouvelle ligne de la table cible.
 
-Illustration de ce dernier point. Commencez par distinguer les deux lignes de la `Table1` :
+Il est peut-être nécessaire d'illustrer ces deux derniers points.
+
+#### Point (4)
+Commencez par distinguer les deux lignes de la `Table1` :
 
 | A (nombre)| B (texte) |
 | ---------- | --------- |
 |          1 | foo     |
 |        *2* | *bar*     |
 
-Ajoutez une `Table2` :
+Ajoutez une `Table2` avec une PJ et une référence vers la nouvelle ligne de `Table1` :
 
 | C (PJ)| D (ref. vers Table1.B)|
 | -------- | -----------------------|
@@ -154,9 +161,54 @@ Seule une ligne de la `Table2` sera modifiée :
 | ma vidéo | bar |
 | ma vidéo | *baz* |
 
-De même, si vous téléchargez les PJ, vous verrez que le fichier "ma vidéo" a été dupliqué.
+#### Point (3)
+Si vous téléchargez les PJ, vous verrez que le fichier "ma vidéo" a été dupliqué.
 
-## Modifier les tables de l'archive
+## Un premier changement de version
+Si la bibliothèque se contentait de faire de l'export et de l'import, l'intérêt serait limité. Voici un premier 
+exemple d'import dans un document différent.
+
+Commencez par faire un export : vous obtenez une archive.
+
+Réalisez une copie du document, mais uniquement la structure. Dans la copie, complétez ainsi la table `_Meta` :
+
+| TemplateId | Version |
+| ---------- | ------- |
+| Test       | 1.1     |
+
+Modifiez ensuite la `Table1` : renommez-là en `Table0` et changez le nom de la colonne `B` en colonne `C`. Un import 
+de l'archive ne va pas planter, mais les lignes de `Table1` (archive) ne seront pas insérée dans la `Table0` 
+(nouveau document). Pour obtenir l'effet souhaité, il faut "préparer" l'archive :
+
+```javascript
+async function prepareArchive(archive, meta, output) {
+    // test si c'est bien la bonne archive
+    if (archive.TemplateId !== meta.TemplateId) {
+        output.err(`Impossible d'importer un outil de type ${archive.TemplateId}`);
+        throw Error(`Wrong archive ${archive.TemplateId}`);
+    }
+    
+    switch (archive.Version) {
+        case "1.1": // it's the same version
+            break;
+        case "1.0": // it's the old version
+            archive.renameTable("Table1", "Table0");
+            archive.renameRows({"B": "C"});
+            break;
+        default:
+          output.err(`Version inconnue v${archive.Version}`);
+          throw Error(`Uknown version ${archive.Version}`);
+    }
+}
+
+expimp.register({
+    prepareArchive => prepareArchive
+});
+```
+
+## La liste des commandes pour modifier l'archive
 
 ## Modifier l'apparence du widget
 ### Ajouter une sortie
+
+### Les autres paramètres
