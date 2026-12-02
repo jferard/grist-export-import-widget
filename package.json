@@ -27,7 +27,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && esbuild src/exp_imp.ts --bundle --minify --format=iife --global-name=expimp --sourcemap --outfile=dist/exp_imp.js",
-    "test": "mocha"
+    "test": "mocha",
+    "test:coverage": "c8 npm test"
   },
   "mocha": {
     "node-option": [
@@ -45,6 +46,7 @@
   },
   "devDependencies": {
     "@types/sinon": "^22.0.2",
+    "c8": "^12.0.0",
     "earl": "^2.0.0",
     "esbuild": "^0.28.2",
     "mocha": "^12.0.3",

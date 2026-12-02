@@ -248,7 +248,7 @@ class ConsoleOutput implements Output {
 /**
  * Represents an archive creator.
  */
-class ArchiveCreator {
+export class ArchiveCreator {
     /** the Grist docApi */
     docApi: grist.GristDocAPI;
     /** internal parameters */
@@ -280,6 +280,7 @@ class ArchiveCreator {
         output.next(t("Add attachments"));
         await this.#addAttachments(writer);
         output.next(t("Write ZIP"));
+        console.log(writer);
         return await writer.close();
     }
 
@@ -367,7 +368,7 @@ class ArchiveCreator {
     }
 
     /**
-     * Find cols ids by tableId.
+     * Find *attachments* cols ids by tableId.
      * @async
      * @returns {Promise<Map<string, string[]>>} - a map tableId -> colId[]
      */
@@ -404,7 +405,7 @@ class ArchiveCreator {
 }
 
 /**
- * Represents a default archive exporter.
+ * Represents an default archive exporter.
  */
 class DefaultArchiveExporter {
     /** the internal parameters */
@@ -460,10 +461,10 @@ class DefaultArchiveExporter {
  */
 function tableToMeta(meta: grist.TableData | undefined): ExpImpMeta {
     if (meta === undefined) {
-        throw new Error("Meta table not found");
+        throw new Error("_Meta table not found");
     }
     if (!(COL_TEMPLATE_ID in meta && COL_VERSION in meta)) {
-        throw new Error("Meta table missing mandatory columns");
+        throw new Error("_Meta table missing mandatory columns");
     }
     return Object.fromEntries(
         Object.entries(meta)
@@ -551,7 +552,7 @@ export class Archive {
     filterRows(tableId: string, func: (row: grist.RowRecord) => boolean) {
         const table = this.tableById.get(tableId);
         if (table === undefined) {
-            console.warn(`GrEI: Table ${tableId} not found`);
+            console.warn(`GrEI: Table '${tableId}' not found`);
             return;
         }
         const rows = this.tableToRows(table);
@@ -631,11 +632,11 @@ export class Archive {
     renameTable(srcTableId: string, destTableId: string) {
         const table = this.tableById.get(srcTableId);
         if (table === undefined) {
-            console.warn(`GrEI: Table ${srcTableId} not found`);
+            console.warn(`GrEI: Table '${srcTableId}' not found`);
             return;
         }
         if (this.tableById.has(destTableId)) {
-            console.warn(`GrEI: Table ${destTableId} will be overwritten`);
+            console.warn(`GrEI: Table '${destTableId}' will be overwritten`);
         }
 
         this.tableById.delete(srcTableId);
@@ -700,8 +701,8 @@ export class Archive {
         console.assert(rows.length > 0);
         const table: grist.TableData = {id: []};
         const keys = Object.keys(rows[0]);
-        if (!("id" in keys)) {
-            throw new Error(`key id not found in "${keys}"`);
+        if (!keys.includes("id")) {
+            throw new Error(`Key "id" not found in "${keys}"`);
         }
         keys.forEach((key) => {
             table[key] = [];
@@ -1665,7 +1666,7 @@ const defaultImportOptions: ExpImpImportOptions = {
 /**
  * @constant defaultExpImpParameters
  */
-const defaultExpImpParameters: ExpImpParameters = {
+export const defaultExpImpParameters: ExpImpParameters = {
     exportId: "export",
     importId: "import",
     metaTableId: "_Meta",
