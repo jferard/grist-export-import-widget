@@ -407,7 +407,7 @@ export class ArchiveCreator {
 /**
  * Represents an default archive exporter.
  */
-class DefaultArchiveExporter {
+class ArchiveExporter {
     /** the internal parameters */
     parameters: ExpImpParameters;
 
@@ -1530,7 +1530,7 @@ async function main(userParameters: ExpImpUserParameters) {
         try {
             const archiveCreator = new ArchiveCreator(docApi, parameters);
             const zipContent = await archiveCreator.create();
-            const archiveExporter = new DefaultArchiveExporter(parameters);
+            const archiveExporter = new ArchiveExporter(parameters);
             await archiveExporter.exportArchive(zipContent);
             output.next(t("End of export"))
         } catch (error) {
