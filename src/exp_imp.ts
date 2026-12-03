@@ -719,7 +719,7 @@ export class Archive {
 /**
  * Represents a reader for deserialising archive.
  */
-class ArchiveReader {
+export class ArchiveReader {
     /** the internal parameters */
     parameters: ExpImpParameters;
 
@@ -754,7 +754,7 @@ class ArchiveReader {
                 maxArchiveSize: 50 * 1024 * 1024,
                 maxEntrySize: 10 * 1024 * 1024
             });
-            return await this.#readZip(zip);
+            return await this.readZip(zip);
         } catch (error) {
             this.parameters.importErr(error, this.parameters);
             return null;
@@ -785,7 +785,7 @@ class ArchiveReader {
      * @param {ZipRandomAccessReader} zip - ZIP.
      * @returns {Promise<Archive>}
      */
-    async #readZip(zip: ZipRandomAccessReader): Promise<Archive> {
+    async readZip(zip: ZipRandomAccessReader): Promise<Archive> {
         const tableById = new Map<string, string>();
         const attachmentDataById = new Map<number, ExpImpAttachmentData>();
         for (const entry of zip.entries) {
@@ -862,7 +862,7 @@ class ArchiveReader {
 /**
  * Factory for creating archive importer instances.
  */
-class ArchiveImporterFactory {
+export class ArchiveImporterFactory {
     /**
      * Creates a new ArchiveImporter.
      * @async
@@ -929,7 +929,7 @@ const REF_REGEXP = new RegExp("^Ref:(.*)$");
 /**
  * Represents an archive importer.
  */
-class ArchiveImporter {
+export class ArchiveImporter {
     /** the Grist docApi */
     docApi: grist.GristDocAPI;
     /** the inspect result **of the current document** */

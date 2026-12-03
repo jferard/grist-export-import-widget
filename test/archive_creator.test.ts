@@ -4,7 +4,8 @@ import {ArchiveCreator, defaultExpImpParameters} from "../src/exp_imp";
 import {openZip} from "web-jszipp";
 
 describe("ArchiveCreator.create", function () {
-    it("Should not work", async function () {
+    it("Builds a ZIP file content", async function () {
+        // arrange
         const docApi = mockObject<grist.GristDocAPI>({
             listTables: mockFn().resolvesTo(["_Meta", "Table0"]),
             fetchTable: mockFn(async (tableId): Promise<grist.TableData> => {
@@ -30,9 +31,11 @@ describe("ArchiveCreator.create", function () {
             }))
         });
 
+        // act
         const creator = new ArchiveCreator(docApi, defaultExpImpParameters);
         let zipContent = await creator.create();
 
+        // assert
         const zip = await openZip(zipContent);
 
         expect(zip.entries.map((e) => e.path)).toEqual([
