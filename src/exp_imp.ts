@@ -1040,11 +1040,11 @@ export class ArchiveImporter {
 
         const truncateUserActions = Array<grist.UserAction>();
         for (let tableId of tablesIdsToOverwrite) {
-            const table = await grist.docApi.fetchTable(tableId);
+            const table = await this.docApi.fetchTable(tableId);
             truncateUserActions.push(
                 ["BulkRemoveRecord", tableId, table.id]);
         }
-        await grist.docApi.applyUserActions(truncateUserActions);
+        await this.docApi.applyUserActions(truncateUserActions);
     }
 
     /**
