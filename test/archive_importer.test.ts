@@ -1,9 +1,21 @@
 /// <reference path="../src/grist.d.ts" />
-import {expect, mockFn, mockObject} from 'earl';
-import {ArchiveCreator, ArchiveImporterFactory, defaultExpImpParameters} from "../src/exp_imp";
-import {openZip} from "web-jszipp";
+import {expect, mockFn, MockFunction, mockObject} from 'earl';
+import {
+    Archive,
+    ArchiveImporter,
+    ArchiveImporterFactory,
+    defaultExpImpParameters,
+    ExpImpParameters,
+    Output
+} from "../src/exp_imp";
+import sinon from 'sinon';
 
-describe("ArchiveImporter", function () {
+const META_TABLE = {id:[1], TemplateId: ["MyTool"], Version: ["1.0"]};
+const TOKEN = {
+    token: "_token_", baseUrl: "https://expimp.example", ttlMsecs: 1000
+};
+
+describe("ArchiveImporterFactory", function () {
     it("Builds an archive importer", async function () {
         // arrange
         const docApi = mockObject<grist.GristDocAPI>({
@@ -24,9 +36,7 @@ describe("ArchiveImporter", function () {
                 }
                 throw Error(tableId);
             }),
-            getAccessToken: mockFn(async (): Promise<grist.AccessTokenResult> => Promise.resolve({
-                token: "_token_", baseUrl: "", ttlMsecs: 1000
-            }))
+            getAccessToken: mockFn(async (): Promise<grist.AccessTokenResult> => Promise.resolve(TOKEN))
         });
 
         // act
@@ -64,5 +74,267 @@ describe("ArchiveImporter", function () {
                 ]]
             )
         );
+    });
+
+    it("Builds an archive importer (with summary tables and trigger formulas)", async function () {
+        // arrange
+        const docApi = mockObject<grist.GristDocAPI>({
+            listTables: mockFn().resolvesTo(["Meta", "Table0", "Summary0"]),
+            fetchTable: mockFn(async (tableId): Promise<grist.TableData> => {
+                if (tableId === "_grist_Tables") {
+                    return {
+                        id: [1, 2, 3],
+                        tableId: ["Meta", "Table0", "Summary0"],
+                        summarySourceTable: [0, 0, 2],
+                    };
+                }
+                if (tableId === "_grist_Tables_column") {
+                    return {
+                        id: [1, 2, 3, 4, 5],
+                        colId: ["TemplateId", "Version", "A", "B", "UpdatedAt"],
+                        parentId: [1, 1, 2, 2, 2],
+                        type: ["Text", "Text", "Number", "Text", "DateTime"],
+                        isFormula: [false, false, true, false, false],
+                        formula: ["", "", "=1", "", "NOW()"],
+                    };
+                }
+                throw Error(tableId);
+            }),
+            getAccessToken: mockFn().resolvesTo(TOKEN),
+        });
+
+        // act
+        const importer = await new ArchiveImporterFactory().create(docApi, defaultExpImpParameters);
+
+        // assert
+        expect(importer.inspectResult.summaryTablesIds).toEqual(["Summary0"]);
+        expect(importer.inspectResult.colInfoByColIdByTableId).toEqual(
+            new Map([
+                [
+                    "Meta",
+                    new Map([
+                        ["TemplateId", {colType: "Text", hasTriggerFormula: false, isFormula: false}],
+                        ["Version", {colType: "Text", hasTriggerFormula: false, isFormula: false}],
+                    ]),
+                ],
+                [
+                    "Table0",
+                    new Map([
+                        ["A", {colType: "Number", hasTriggerFormula: false, isFormula: true}],
+                        ["B", {colType: "Text", hasTriggerFormula: false, isFormula: false}],
+                        ["UpdatedAt", {colType: "DateTime", hasTriggerFormula: true, isFormula: false}],
+                    ]),
+                ],
+            ])
+        );
+    });
+});
+
+describe("ArchiveImporter", function () {
+    function createMockOutput(): Output {
+        return mockObject<Output>({
+            begin: mockFn().returns(undefined),
+            next: mockFn().returns(undefined),
+            err: mockFn().returns(undefined),
+            end: mockFn().returns(undefined),
+        });
+    }
+
+    function createParams(overrides: Partial<ExpImpParameters> = {}): ExpImpParameters {
+        return {
+            ...defaultExpImpParameters,
+            output: createMockOutput(),
+            translate: (key: string, vars?: any) => (vars ? `${key}:${JSON.stringify(vars)}` : key),
+            ...overrides,
+        };
+    }
+
+    function createDocApi(
+        applyUserActionsMock: MockFunction<Parameters<(...args: any) => any>, ReturnType<(...args: any) => any>>
+    ): grist.GristDocAPI {
+        return mockObject<grist.GristDocAPI>({
+            fetchTable: mockFn(async (tableId: string): Promise<grist.TableData> => {
+                if (tableId === "Meta") {
+                    return META_TABLE;
+                }
+                throw Error(tableId);
+            }),
+            applyUserActions: applyUserActionsMock,
+        });
+    }
+
+    afterEach(function () {
+        sinon.restore();
+    });
+
+    it("Gets current TemplateId and Version", async function () {
+        const docApi = mockObject<grist.GristDocAPI>({
+            fetchTable: mockFn().resolvesTo(META_TABLE),
+        });
+
+        const importer = new ArchiveImporter(
+            docApi,
+            {colInfoByColIdByTableId: new Map(), summaryTablesIds: []},
+            TOKEN,
+            createParams()
+        );
+
+        expect(await importer.getCurTemplateId()).toEqual("MyTool");
+        expect(await importer.getCurVersion()).toEqual("1.0");
+    });
+
+    it("Runs lifecycle hooks (before, prepareArchive, after) in order", async function () {
+        // arrange
+        const callOrder: (string|[string, ...any])[] = [];
+        const before = mockFn(async (_docApi: grist.GristDocAPI) => { callOrder.push("before"); });
+        const prepareArchive = mockFn(async () => { callOrder.push("prepareArchive"); });
+        const after = mockFn(async (_docApi: grist.GristDocAPI) => { callOrder.push("after"); });
+
+        const applyUserActionsMock = mockFn(async (actions, _options?) => {
+            callOrder.push(["write", actions]);
+            let retValues: number[];
+            if (actions.lenth > 0 && actions[0][0] == "BulkAddRecords") {
+                retValues = [1];
+            } else {
+                retValues = [];
+            }
+            return {
+                actionNum: 1,
+                actionHash: "_hash_",
+                retValues: retValues,
+                isModification: true
+            }
+        });
+
+        const docApi = createDocApi(applyUserActionsMock);
+        const archive = new Archive(
+            new Map<string, grist.TableData>([["Meta", META_TABLE], ["Table0", {id: [1], A: [1], B: ["foo"]}]]),
+            new Map<number, any>(),
+            "Meta"
+        );
+
+        const inspectResult = {
+            summaryTablesIds: [],
+            colInfoByColIdByTableId: new Map([
+                [
+                    "Table0", new Map([["A", { colType: "Text", isFormula: false, hasTriggerFormula: false}]])
+                ]
+            ]),
+        };
+
+        const importer = new ArchiveImporter(
+            docApi, inspectResult, TOKEN, createParams({before, prepareArchive, after})
+        );
+
+        // act
+        await importer.importArchive(archive);
+
+        // assert
+        expect(before).toHaveBeenCalledWith(docApi);
+        expect(prepareArchive).toHaveBeenCalledTimes(1);
+        expect(after).toHaveBeenCalledWith(docApi);
+        expect(callOrder).toEqual([
+            "before",
+            "prepareArchive",
+            ["write", []],
+            ["write", [["BulkAddRecord", "Table0", [null], {A: [1]}]]],
+            ["write", []],
+            ["write", []],
+            "after"
+        ]);
+    });
+
+    it("Remaps Ref and RefList columns to newly inserted record IDs in a second pass", async function () {
+        // arrange
+        const applyUserActionsMock = mockFn()
+            .resolvesToOnce({retValues: []}) // truncate
+            .resolvesToOnce({retValues: [[100, 110], [200, 201]]}) // add: Target old id 5 -> 100, 999 -> 110; Source -> 200, 201
+            .resolvesToOnce({retValues: []}) // refs
+            .resolvesToOnce({retValues: []}); // triggers
+
+        const docApi = createDocApi(applyUserActionsMock);
+
+        const archive = new Archive(
+            new Map<string, any>([
+                ["Meta", META_TABLE],
+                ["Target", {id: [5, 999], A: ["foo", "bar"]}],
+                ["Source", {
+                        id: [1, 2],
+                        TargetRef: [5, null],
+                        TargetList: [["L", 5, 999], null],
+                    },
+                ],
+            ]),
+            new Map(),
+            "Meta"
+        );
+
+        const inspectResult = {
+            summaryTablesIds: [],
+            colInfoByColIdByTableId: new Map([
+                ["Target", new Map([["A", {colType: "Text", isFormula: false, hasTriggerFormula: false}]])],
+                ["Source", new Map([
+                    ["TargetRef", {colType: "Ref:Target", isFormula: false, hasTriggerFormula: false}],
+                    ["TargetList", {colType: "RefList:Target", isFormula: false, hasTriggerFormula: false}],
+                ])],
+            ]),
+        };
+
+        const importer = new ArchiveImporter(
+            docApi, inspectResult, TOKEN, createParams({})
+        );
+
+        // act
+        await importer.importArchive(archive);
+
+        // assert
+        expect(applyUserActionsMock).toHaveBeenNthCalledWith(3, [[
+                "BulkUpdateRecord", "Source", [200, 201],
+                    { TargetRef: [100, null], TargetList: [["L", 100, 110], null] }
+        ]]);
+    });
+
+    it("Updates trigger formula columns in a final pass after record creation", async function () {
+        // arrange
+        const applyUserActionsMock = mockFn()
+            .resolvesToOnce({retValues: []}) // truncate
+            .resolvesToOnce({retValues: [[200, 201]]}) // add
+            .resolvesToOnce({retValues: []}) // refs
+            .resolvesToOnce({retValues: []}); // triggers
+        const docApi = createDocApi(applyUserActionsMock);
+
+        const archive = new Archive(
+            new Map<string, any>([
+                ["Meta", META_TABLE],
+                ["Table0", {id: [1, 2], A: ["foo", "bar"], B: ["trigger1", "trigger2"]}],
+            ]),
+            new Map(),
+            "Meta"
+        );
+
+        const inspectResult = {
+            summaryTablesIds: [],
+            colInfoByColIdByTableId: new Map([
+                ["Table0", new Map([
+                    ["A", {colType: "Text", isFormula: false, hasTriggerFormula: false}],
+                    ["B", {colType: "Text", isFormula: false, hasTriggerFormula: true}],
+                ])],
+            ]),
+        };
+
+        const importer = new ArchiveImporter(
+            docApi, inspectResult, TOKEN, createParams({})
+        );
+
+        // act
+        await importer.importArchive(archive);
+
+        // assert
+        expect(applyUserActionsMock).toHaveBeenNthCalledWith(2, [
+            ["BulkAddRecord", "Table0", [null, null], {A: ["foo", "bar"], B: [null, null]}],
+        ]);
+        expect(applyUserActionsMock).toHaveBeenNthCalledWith(4, [
+            ["BulkUpdateRecord", "Table0", [200, 201], {B: ["trigger1", "trigger2"]}],
+        ]);
     });
 });

@@ -280,7 +280,6 @@ export class ArchiveCreator {
         output.next(t("Add attachments"));
         await this.#addAttachments(writer);
         output.next(t("Write ZIP"));
-        console.log(writer);
         return await writer.close();
     }
 
@@ -293,8 +292,8 @@ export class ArchiveCreator {
         const tablesIds = await this.docApi.listTables();
         const metaTableId = this.parameters.metaTableId;
         if (!tablesIds.includes(metaTableId)) {
-            console.error(`GrEI: Missing Meta table: ${metaTableId}`);
-            throw new Error(`GrEI: Missing Meta table: ${metaTableId}`);
+            console.error(`GrEI: Missing meta table: '${metaTableId}'`);
+            throw new Error(`GrEI: Missing meta table: '${metaTableId}'`);
         }
 
         for (const tableId of tablesIds) {
@@ -337,7 +336,7 @@ export class ArchiveCreator {
                         const getURL = `${tokenInfo.baseUrl}/attachments/${attachmentId}/download?auth=${tokenInfo.token}`;
                         let response = await fetch(getURL);
                         if (!response.ok) {
-                            console.error(`GrEI: can't get attanchement ${attachmentName}: ${response.statusText}`);
+                            console.error(`GrEI: can't get attachement '${attachmentName}': ${response.statusText}`);
                             continue;
                         }
 
@@ -569,7 +568,7 @@ export class Archive {
     mapRows(tableId: string, func: (row: grist.RowRecord) => grist.RowRecord) {
         const table = this.tableById.get(tableId);
         if (table === undefined) {
-            console.warn(`GrEI: Table ${tableId} not found`);
+            console.warn(`GrEI: Table '${tableId}' not found`);
             return;
         }
         const rows = this.tableToRows(table);
@@ -586,7 +585,7 @@ export class Archive {
     renameCols(tableId: string, newNameByOldName: { [k: string]: string }) {
         const table = this.tableById.get(tableId);
         if (table === undefined) {
-            console.warn(`GrEI: Table ${tableId} not found`);
+            console.warn(`GrEI: Table '${tableId}' not found`);
             return;
         }
 
@@ -610,7 +609,7 @@ export class Archive {
     removeCols(tableId: string, colNames: string[]) {
         const table = this.tableById.get(tableId);
         if (table === undefined) {
-            console.warn(`GrEI: Table ${tableId} not found`);
+            console.warn(`GrEI: Table '${tableId}' not found`);
             return;
         }
 
@@ -659,7 +658,7 @@ export class Archive {
     duplicateTable(curTableId: string, newTableId: string) {
         const table = this.tableById.get(curTableId);
         if (table === undefined) {
-            console.warn(`GrEI: Table ${curTableId} not found`);
+            console.warn(`GrEI: Table '${curTableId}' not found`);
             return;
         }
 
@@ -912,7 +911,6 @@ export class ArchiveImporterFactory {
                 summaryTablesIds.push(tableId as string);
             }
         });
-        console.error(summaryTablesIds);
         return {
             colInfoByColIdByTableId: colInfoByColIdByTableId,
             summaryTablesIds: summaryTablesIds
@@ -963,7 +961,7 @@ export class ArchiveImporter {
         const t = this.parameters.translate;
 
         output.next(t("Archive version", {id: archive.TemplateId, version: archive.Version}));
-        console.log("GrEI: Importing...", archive.TemplateId, archive.Version);
+        console.log(`GrEI: Importing '${archive.TemplateId} ${archive.Version}'...`);
 
         output.next(t("Initialization"));
         await this.parameters.before(this.docApi);
@@ -1121,14 +1119,14 @@ export class ArchiveImporter {
                 }
             }
             if (this.inspectResult.summaryTablesIds.includes(tableId)) {
-                console.warn(`GrEI: Ignore summary table ${tableId}`);
+                console.warn(`GrEI: Ignore summary table '${tableId}'`);
                 continue;
             }
             output.next(t("Process table", {tableId: tableId}));
             const colInfoByColIdByTableId = this.inspectResult.colInfoByColIdByTableId;
             if (!colInfoByColIdByTableId.has(tableId)) {
                 if (importOptions.ignoreExtraTables) {
-                    console.warn(`GrEI: Ignore extra table ${tableId} from the archive`);
+                    console.warn(`GrEI: Ignore extra table '${tableId}' from the archive`);
                     continue;
                 } else {
                     throw Error();
@@ -1145,9 +1143,11 @@ export class ArchiveImporter {
 
             const attachmentDataById = archive.attachmentDataById;
             const records = await this.#buildRecords(table, colInfoByColId, attachmentDataById);
-            const values: grist.CellValue[] = Object.values(records)[0];
-            const nulls: (number | null)[] = Array(values.length).fill(null);
-            addActions.push(["BulkAddRecord", tableId, nulls, records]);
+            if (Object.keys(records).length !== 0) {
+                const values: grist.CellValue[] = Object.values(records)[0];
+                const nulls: (number | null)[] = Array(values.length).fill(null);
+                addActions.push(["BulkAddRecord", tableId, nulls, records]);
+            }
         }
         console.log("GrEI: actions", addActions);
         return addActions;
@@ -1301,7 +1301,7 @@ export class ArchiveImporter {
             const values = table[colId];
             if (values === undefined) {
                 if (options.ignoreMissingCols) {
-                    console.warn(`GrEI: Ignore missing col ${colId} in the archive`);
+                    console.warn(`GrEI: Ignore missing col '${colId}' in the archive`);
                     continue;
                 } else {
                     throw new Error();
@@ -1309,25 +1309,24 @@ export class ArchiveImporter {
             }
             if (colInfo.isFormula) {
                 if (options.ignoreFormulas) {
-                    console.warn(`GrEI: Ignore formula col ${colId} from the archive`);
+                    console.warn(`GrEI: Ignore formula col '${colId}' from the archive`);
                     continue;
                 } else {
                     throw new Error();
                 }
             }
-            if (colInfo.colType.startsWith("Ref:") || colInfo.colType.startsWith("RefList:")) {
-                console.info(`GrEI: First pass: ignore ref col: ${colId} (${colInfo.colType})`);
-                continue;
-            } else if (colInfo.hasTriggerFormula) {
-                console.info(`GrEI: First pass: ignore col with trigger formula: ${colId} (${colInfo.colType})`);
-                continue;
-            }
 
             let newValues;
-            if (colInfo.colType === "Attachments") {
+            if (colInfo.colType.startsWith("Ref:") || colInfo.colType.startsWith("RefList:")) {
+                console.info(`GrEI: First pass: ignore ref col '${colId}' (${colInfo.colType})`);
+                newValues = Array(values.length).fill(null);
+            } else if (colInfo.hasTriggerFormula) {
+                console.info(`GrEI: First pass: ignore col '${colId}' with trigger formula (${colInfo.colType})`);
+                newValues = Array(values.length).fill(null);
+            } else if (colInfo.colType === "Attachments") {
                 newValues = await this.#uploadAttachments(values as GristListValueOrNull[], attachmentDataById);
             } else {
-                newValues = table[colId];
+                newValues = values;
             }
             records[colId] = newValues;
         }
@@ -1390,7 +1389,7 @@ export class ArchiveImporter {
                     if (newId > 0) {
                         newArr.push(newId);
                     } else {
-                        console.error(`GrEI: Can't upload ${attachmentData.name}`);
+                        console.error(`GrEI: Can't upload '${attachmentData.name}'`);
                     }
                 }
                 newValues.push(newArr)
@@ -1425,7 +1424,7 @@ export class ArchiveImporter {
             return -1;
         }
 
-        console.log(`GrEI: Upload ${attachmentName}`);
+        console.log(`GrEI: Upload '${attachmentName}'`);
         const result = await response.json();
         return result[0] as number;
     }
@@ -1571,13 +1570,13 @@ async function main(userParameters: ExpImpUserParameters) {
 
     const exportElement = document.getElementById(parameters.exportId);
     if (exportElement === null) {
-        console.warn(`GrEI: No ${parameters.exportId} element found`);
+        console.warn(`GrEI: No HTML '${parameters.exportId}' element found`);
     } else {
         exportElement.onclick = exportArchive;
     }
     const importElement = document.getElementById(parameters.importId);
     if (importElement === null) {
-        console.warn(`GrEI: No ${parameters.importId} element found`);
+        console.warn(`GrEI: No HTML '${parameters.importId}' element found`);
     } else {
         importElement.onchange = importArchive;
     }

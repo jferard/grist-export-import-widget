@@ -3,6 +3,7 @@ import {expect, mockFn, mockObject} from 'earl';
 import {ArchiveCreator, ArchiveReader, defaultExpImpParameters} from "../src/exp_imp";
 import {openZip, ZipWriter} from "web-jszipp";
 
+
 describe("ArchiveReader", function () {
     it("Is empty", async function () {
         // arrange
@@ -44,7 +45,6 @@ describe("ArchiveReader", function () {
         });
 
         const zipContent = await writer.close();
-        console.log(zipContent);
         const parameters = defaultExpImpParameters;
 
         // act

@@ -3,6 +3,10 @@ import {expect, mockFn, mockObject} from 'earl';
 import {ArchiveCreator, defaultExpImpParameters} from "../src/exp_imp";
 import {openZip} from "web-jszipp";
 
+const TOKEN = {
+    token: "_token_", baseUrl: "https://expimp.example", ttlMsecs: 1000
+};
+
 describe("ArchiveCreator.create", function () {
     it("Builds a ZIP file content", async function () {
         // arrange
@@ -26,9 +30,7 @@ describe("ArchiveCreator.create", function () {
                 }
                 throw Error(tableId);
             }),
-            getAccessToken: mockFn(async (): Promise<grist.AccessTokenResult> => Promise.resolve({
-                token: "_token_", baseUrl: "", ttlMsecs: 1000
-            }))
+            getAccessToken: mockFn(async (): Promise<grist.AccessTokenResult> => Promise.resolve(TOKEN))
         });
 
         // act

@@ -6,6 +6,8 @@ function assertDefined<T>(value: T): asserts value is NonNullable<T> {
     expect(value).not.toEqual(undefined as T);
 }
 
+const META_TABLE = {id:[1], TemplateId: ["MyTool"], Version: ["1.0"]};
+
 describe("Archive", function () {
     describe("Meta", function () {
         let archive: Archive;
@@ -16,7 +18,7 @@ describe("Archive", function () {
                 ["Table1", {id:[1], A:["t1"]}],
                 ["Table2", {id:[1], A:["t2"]}],
                 ["Table3", {id:[1], A:["t3"]}],
-                ["Meta", {id: [1], TemplateId: ["MyTool"], Version: ["1.0"]}]
+                ["Meta", META_TABLE]
             ]);
             const attachmentDataById = new Map<number, any>([
                 [4, "a0"], [5, "a1"]
@@ -66,7 +68,7 @@ describe("Archive", function () {
                 ["Table1", {id:[1], A:["t1"]}],
                 ["Table2", {id:[1], A:["t2"]}],
                 ["Table3", {id:[1], A:["t3"]}],
-                ["Meta", {id:[1], TemplateId: ["MyTool"], Version: ["1.0"]}]
+                ["Meta", META_TABLE]
             ]);
             const attachmentDataById = new Map<number, any>([
                 [4, "a0"], [5, "a1"]
@@ -98,7 +100,7 @@ describe("Archive", function () {
         beforeEach(function () {
             const tableById = new Map<string, grist.TableData>([
                 ["Table0", {id: [1, 2, 5, 4], A: [1, 2, 3, 4], B: ["foo", "bar", "baz", "qux"]}],
-                ["Meta", {id: [1], TemplateId: ["MyTool"], Version: ["1.0"]}]
+                ["Meta", META_TABLE]
             ]);
             const attachmentDataById = new Map<number, any>([
                 [4, "a0"], [5, "a1"]
@@ -144,7 +146,7 @@ describe("Archive", function () {
                 ["Table1", {id:[1], A:["t1"]}],
                 ["Table2", {id:[1], A:["t2"]}],
                 ["Table3", {id:[1], A:["t3"]}],
-                ["Meta", {id: [1], TemplateId: ["MyTool"], Version: ["1.0"]}]
+                ["Meta", META_TABLE]
             ]);
             const attachmentDataById = new Map<number, any>([
                 [4, "a0"], [5, "a1"]
