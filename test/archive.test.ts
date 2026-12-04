@@ -16,12 +16,12 @@ describe("Archive", function () {
                 ["Table1", {id:[1], A:["t1"]}],
                 ["Table2", {id:[1], A:["t2"]}],
                 ["Table3", {id:[1], A:["t3"]}],
-                ["_Meta", {id: [1], TemplateId: ["MyTool"], Version: ["1.0"]}]
+                ["Meta", {id: [1], TemplateId: ["MyTool"], Version: ["1.0"]}]
             ]);
             const attachmentDataById = new Map<number, any>([
                 [4, "a0"], [5, "a1"]
             ]);
-            archive = new Archive(tableById, attachmentDataById, "_Meta");
+            archive = new Archive(tableById, attachmentDataById, "Meta");
         });
 
         it("Returns the template id", function () {
@@ -32,28 +32,28 @@ describe("Archive", function () {
             expect(archive.Version).toEqual("1.0");
         });
 
-        it("Can't return the template id because _Meta is not there", function () {
-            archive.tableById.delete("_Meta");
-            expect(() => archive.TemplateId).toThrow(Error, "_Meta table not found");
+        it("Can't return the template id because Meta is not there", function () {
+            archive.tableById.delete("Meta");
+            expect(() => archive.TemplateId).toThrow(Error, "'Meta' table not found");
         });
 
         it("Can't return the template id because col is not there", function () {
-            let metaTable = archive.tableById.get("_Meta");
+            let metaTable = archive.tableById.get("Meta");
             assertDefined(metaTable);
             delete metaTable["TemplateId"];
-            expect(() => archive.Version).toThrow(Error, "_Meta table missing mandatory columns");
+            expect(() => archive.Version).toThrow(Error, "'Meta' table missing mandatory columns");
         });
 
-        it("Can't return the version because _Meta is not there", function () {
-            archive.tableById.delete("_Meta");
-            expect(() => archive.Version).toThrow(Error, "_Meta table not found");
+        it("Can't return the version because Meta is not there", function () {
+            archive.tableById.delete("Meta");
+            expect(() => archive.Version).toThrow(Error, "'Meta' table not found");
         });
 
         it("Can't return the version because col is not there", function () {
-            let metaTable = archive.tableById.get("_Meta");
+            let metaTable = archive.tableById.get("Meta");
             assertDefined(metaTable);
             delete metaTable["Version"];
-            expect(() => archive.Version).toThrow(Error, "_Meta table missing mandatory columns");
+            expect(() => archive.Version).toThrow(Error, "'Meta' table missing mandatory columns");
         });
     });
 
@@ -66,12 +66,12 @@ describe("Archive", function () {
                 ["Table1", {id:[1], A:["t1"]}],
                 ["Table2", {id:[1], A:["t2"]}],
                 ["Table3", {id:[1], A:["t3"]}],
-                ["_Meta", {id:[1], TemplateId: ["MyTool"], Version: ["1.0"]}]
+                ["Meta", {id:[1], TemplateId: ["MyTool"], Version: ["1.0"]}]
             ]);
             const attachmentDataById = new Map<number, any>([
                 [4, "a0"], [5, "a1"]
             ]);
-            archive = new Archive(tableById, attachmentDataById, "_Meta");
+            archive = new Archive(tableById, attachmentDataById, "Meta");
         });
 
         it("Returns the table ids", function () {
@@ -98,12 +98,12 @@ describe("Archive", function () {
         beforeEach(function () {
             const tableById = new Map<string, grist.TableData>([
                 ["Table0", {id: [1, 2, 5, 4], A: [1, 2, 3, 4], B: ["foo", "bar", "baz", "qux"]}],
-                ["_Meta", {id: [1], TemplateId: ["MyTool"], Version: ["1.0"]}]
+                ["Meta", {id: [1], TemplateId: ["MyTool"], Version: ["1.0"]}]
             ]);
             const attachmentDataById = new Map<number, any>([
                 [4, "a0"], [5, "a1"]
             ]);
-            archive = new Archive(tableById, attachmentDataById, "_Meta");
+            archive = new Archive(tableById, attachmentDataById, "Meta");
 
             originalWarn = console.warn;
             warnMock = mockFn(() => {});
@@ -144,12 +144,12 @@ describe("Archive", function () {
                 ["Table1", {id:[1], A:["t1"]}],
                 ["Table2", {id:[1], A:["t2"]}],
                 ["Table3", {id:[1], A:["t3"]}],
-                ["_Meta", {id: [1], TemplateId: ["MyTool"], Version: ["1.0"]}]
+                ["Meta", {id: [1], TemplateId: ["MyTool"], Version: ["1.0"]}]
             ]);
             const attachmentDataById = new Map<number, any>([
                 [4, "a0"], [5, "a1"]
             ]);
-            archive = new Archive(tableByd, attachmentDataById, "_Meta");
+            archive = new Archive(tableByd, attachmentDataById, "Meta");
 
             originalWarn = console.warn;
             warnMock = mockFn(() => {});

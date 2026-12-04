@@ -7,9 +7,9 @@ describe("ArchiveCreator.create", function () {
     it("Builds a ZIP file content", async function () {
         // arrange
         const docApi = mockObject<grist.GristDocAPI>({
-            listTables: mockFn().resolvesTo(["_Meta", "Table0"]),
+            listTables: mockFn().resolvesTo(["Meta", "Table0"]),
             fetchTable: mockFn(async (tableId): Promise<grist.TableData> => {
-                if (tableId === "_Meta") {
+                if (tableId === "Meta") {
                     return Promise.resolve({id: [1], TemplateId: ["MyTool"], Version: ["1.0"]})
                 }
                 if (tableId === "Table0") {
@@ -39,8 +39,8 @@ describe("ArchiveCreator.create", function () {
         const zip = await openZip(zipContent);
 
         expect(zip.entries.map((e) => e.path)).toEqual([
-            "table/_Meta.json", "table/Table0.json"]);
-        let metaTable = JSON.parse(await zip.get("table/_Meta.json")?.text()!);
+            "table/Meta.json", "table/Table0.json"]);
+        let metaTable = JSON.parse(await zip.get("table/Meta.json")?.text()!);
         expect(metaTable).toEqual({id: [1], TemplateId: ["MyTool"], Version: ["1.0"]});
         let table0 = JSON.parse(await zip.get("table/Table0.json")?.text()!);
         expect(table0).toEqual({id: [1, 2, 5, 4], A: [1, 2, 3, 4], B: ["foo", "bar", "baz", "qux"]});

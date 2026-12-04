@@ -36,8 +36,8 @@ les opérations les plus courantes.
 ## Démarrage rapide
 Créez un document Grist vierge.
 
-### La table `_Meta`
-Remplacez la `Table1` par une table `_Meta` (respectez bien la casse) avec les deux colonnes suivantes :
+### La table `Meta`
+Remplacez la `Table1` par une table `Meta` (respectez bien la casse) avec les deux colonnes suivantes :
 * `TemplateId` (l'identifiant de l'outil)
 * `Version` : la version de l'outil.
 
@@ -77,12 +77,12 @@ Vous verrez un bouton "Export" et un bouton de sélection d'un fichier dans le w
 
 Cliquez sur l'export : une archive `export_YYYY-MM-DDThh_mm_ss.sssZ.zip` devrait apparaître dans vos téléchargements. 
 Elle ne contient qu'un dossier `table` dans lequel se trouve la table
-`_Meta.json`.
+`Meta.json`.
 
 Cliquez sur le sélecteur de fichier et sélectionnez l'archive précédemment crée. Il ne se passe rien, car :
 
 > [!IMPORTANT]
-> La table `_Meta` du document cible n'est jamais modifiée à l'import. Cette table est enregistrée dans l'archive pour
+> La table `Meta` du document cible n'est jamais modifiée à l'import. Cette table est enregistrée dans l'archive pour
 > identifier l'orgine (outil et version) de l'archive, mais n'est pas écrite.
 
 ## Plus de tables
@@ -104,7 +104,7 @@ Si vous exportez, puis importez à nouveau, vous constaterez que la table contie
 Lorsqu'on procède à un export puis un import, on l'a vu, les lignes sont dupliquées. Quelques points 
 d'attention :
 
-* (1) La table `_Meta` n'est pas modifiée : elle ne contient toujours qu'une ligne. La table `_Meta` de l'archive
+* (1) La table `Meta` n'est pas modifiée : elle ne contient toujours qu'une ligne. La table `Meta` de l'archive
   sert uniquement à récupérer de l'information sur la version de l'archive.
 * (2) Les tables de totalisation sont ignorées. Leur présence dans l'archive sert uniquement à titre d'information, par 
   ex. pour prendre des décisions au moment de l'import.
@@ -170,7 +170,7 @@ exemple d'import dans un document différent.
 
 Commencez par faire un export : vous obtenez une archive.
 
-Réalisez une copie du document, mais uniquement la structure. Dans la copie, complétez ainsi la table `_Meta` :
+Réalisez une copie du document, mais uniquement la structure. Dans la copie, complétez ainsi la table `Meta` :
 
 | TemplateId | Version |
 | ---------- | ------- |

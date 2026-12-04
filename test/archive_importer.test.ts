@@ -7,10 +7,10 @@ describe("ArchiveImporter", function () {
     it("Builds an archive importer", async function () {
         // arrange
         const docApi = mockObject<grist.GristDocAPI>({
-            listTables: mockFn().resolvesTo(["_Meta", "Table0"]),
+            listTables: mockFn().resolvesTo(["Meta", "Table0"]),
             fetchTable: mockFn(async (tableId): Promise<grist.TableData> => {
                 if (tableId === "_grist_Tables") {
-                    return Promise.resolve({id: [1, 2], tableId: ["_Meta", "Table0"], summarySourceTable: [0, 0]});
+                    return Promise.resolve({id: [1, 2], tableId: ["Meta", "Table0"], summarySourceTable: [0, 0]});
                 }
                 if (tableId === "_grist_Tables_column") {
                     return Promise.resolve({
@@ -36,7 +36,7 @@ describe("ArchiveImporter", function () {
         expect(importer.inspectResult.summaryTablesIds).toEqual([]);
         expect(importer.inspectResult.colInfoByColIdByTableId).toEqual(
             new Map([
-                ["_Meta", new Map([
+                ["Meta", new Map([
                     ["TemplateId", {
                         colType: "Text",
                         hasTriggerFormula: false,

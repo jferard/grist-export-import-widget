@@ -24,7 +24,7 @@ describe("ArchiveReader", function () {
         // arrange
         const writer = new ZipWriter({outputAs: "blob"});
         await writer.add({
-            path: `table/_Meta.json`,
+            path: `table/Meta.json`,
             data: JSON.stringify({id: [1], TemplateId: ["foo"], Version: ["1.0"]})
         });
         await writer.add({

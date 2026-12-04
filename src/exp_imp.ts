@@ -111,7 +111,7 @@ export type ExpImpUserParameters = {
     /** the `id` of the HTML import input (default=`"import"`) */
     importId?: string
 
-    /** the `tableId` of the Grist Meta table (default=`"_Meta"`) */
+    /** the `tableId` of the Grist Meta table (default=`"Meta"`) */
     metaTableId?: string
 
     /** a custom output object (default=`new ConsoleOutput()`)*/
@@ -461,10 +461,10 @@ class ArchiveExporter {
  */
 function tableToMeta(meta: grist.TableData | undefined): ExpImpMeta {
     if (meta === undefined) {
-        throw new Error("_Meta table not found");
+        throw new Error("'Meta' table not found");
     }
     if (!(COL_TEMPLATE_ID in meta && COL_VERSION in meta)) {
-        throw new Error("_Meta table missing mandatory columns");
+        throw new Error("'Meta' table missing mandatory columns");
     }
     return Object.fromEntries(
         Object.entries(meta)
@@ -486,7 +486,7 @@ export class Archive {
     tablesIdsToOverwrite: Array<string>;
 
     /** the Meta tableId */
-    metaTableId: string
+    metaTableId: string;
 
     /**
      * @param {Map<string, any>} tableById - the map of tables (Grist TableData) by tableId in the archive
@@ -1669,7 +1669,7 @@ const defaultImportOptions: ExpImpImportOptions = {
 export const defaultExpImpParameters: ExpImpParameters = {
     exportId: "export",
     importId: "import",
-    metaTableId: "_Meta",
+    metaTableId: "Meta",
     output: new ConsoleOutput(),
     getArchiveName: defaultGetArchiveName,
     before: defaultBefore,
