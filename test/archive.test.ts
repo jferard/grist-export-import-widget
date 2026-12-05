@@ -1,12 +1,7 @@
 /// <reference path="../src/grist.d.ts" />
-import { expect, mockFn } from 'earl';
+import {expect, mockFn} from 'earl';
 import {Archive} from "../src/exp_imp";
-
-function assertDefined<T>(value: T): asserts value is NonNullable<T> {
-    expect(value).not.toEqual(undefined as T);
-}
-
-const META_TABLE = {id:[1], TemplateId: ["MyTool"], Version: ["1.0"]};
+import {assertDefined, META_TABLE} from "./tests_helper";
 
 describe("Archive", function () {
     describe("Meta", function () {
@@ -135,6 +130,144 @@ describe("Archive", function () {
         });
     });
 
+    describe("mapRows", function () {
+        let archive: Archive;
+        let originalWarn: typeof console.warn;
+        let warnMock: ReturnType<typeof mockFn>;
+
+        beforeEach(function () {
+            const tableById = new Map<string, grist.TableData>([
+                ["Table0", {id: [1, 2], A: [10, 20]}],
+                ["Meta", META_TABLE]
+            ]);
+            archive = new Archive(tableById, new Map(), "Meta");
+
+            originalWarn = console.warn;
+            warnMock = mockFn(() => {});
+            console.warn = warnMock;
+        });
+
+        afterEach(() => {
+            console.warn = originalWarn;
+        });
+
+        it("Maps the rows", function () {
+            archive.mapRows("Table0", (row) => ({...row, A: (row.A as number) * 2}));
+            expect(archive.tableById.get("Table0")).toEqual({id: [1, 2], A: [20, 40]});
+        });
+
+        it("Maps the rows without id", function () {
+            expect(
+                () => archive.mapRows("Table0",
+                    (row) => ({ B: row.B, A: (row.A as number) * 2} as unknown as grist.RowRecord))
+            ).toThrow(Error, "Key 'id' not found in A,B");
+        });
+
+        it("Warns if the table is undefined", function () {
+            archive.mapRows("Unknown", (row) => row);
+            expect(warnMock).toHaveBeenCalledWith("GrEI: Table 'Unknown' not found");
+        });
+    });
+
+    describe("renameCols", function () {
+        let archive: Archive;
+        let originalWarn: typeof console.warn;
+        let warnMock: ReturnType<typeof mockFn>;
+
+        beforeEach(function () {
+            const tableById = new Map<string, grist.TableData>([
+                ["Table0", {id: [1, 2], A: ["x", "y"], B: [10, 20]}],
+                ["Meta", META_TABLE]
+            ]);
+            archive = new Archive(tableById, new Map(), "Meta");
+
+            originalWarn = console.warn;
+            warnMock = mockFn(() => {});
+            console.warn = warnMock;
+        });
+
+        afterEach(() => {
+            console.warn = originalWarn;
+        });
+
+        it("Renames the specified columns", function () {
+            archive.renameCols("Table0", {A: "NewA"});
+            expect(archive.tableById.get("Table0")).toEqual({id: [1, 2], NewA: ["x", "y"], B: [10, 20]});
+        });
+
+        it("Overwrites a column", function () {
+            archive.renameCols("Table0", {A: "B"});
+            expect(archive.tableById.get("Table0")).toEqual({id: [1, 2], B: ["x", "y"]});
+        });
+
+        it("Swaps two columns", function () {
+            archive.renameCols("Table0", {A: "B", B: "A"});
+            expect(archive.tableById.get("Table0")).toEqual({id: [1, 2], B: ["x", "y"], A: [10, 20]});
+        });
+
+        it("Renames id column", function () {
+            expect(
+                () => archive.renameCols("Table0", {id: "C"})
+            ).toThrow(Error, "Can't remove 'id' key");
+        });
+
+        it("Swaps id column", function () {
+            archive.renameCols("Table0", {id: "B", B: "id"});
+            expect(archive.tableById.get("Table0")).toEqual({id: [10, 20], A: ["x", "y"], B: [1, 2]});
+        });
+
+        it("Warns if the table is undefined", function () {
+            archive.renameCols("Unknown", {A: "NewA"});
+            expect(warnMock).toHaveBeenCalledWith("GrEI: Table 'Unknown' not found");
+        });
+    });
+
+    describe("removeCols", function () {
+        let archive: Archive;
+        let originalWarn: typeof console.warn;
+        let warnMock: ReturnType<typeof mockFn>;
+
+        beforeEach(function () {
+            const tableById = new Map<string, grist.TableData>([
+                ["Table0", {id: [1, 2], A: ["x", "y"], B: [10, 20]}],
+                ["Meta", META_TABLE]
+            ]);
+            archive = new Archive(tableById, new Map(), "Meta");
+
+            originalWarn = console.warn;
+            warnMock = mockFn(() => {});
+            console.warn = warnMock;
+        });
+
+        afterEach(() => {
+            console.warn = originalWarn;
+        });
+
+        it("Removes the specified columns", function () {
+            archive.removeCols("Table0", ["B"]);
+            expect(archive.tableById.get("Table0")).toEqual({id: [1, 2], A: ["x", "y"]});
+        });
+
+        it("Removes an undefined column", function () {
+            archive.removeCols("Table0", ["E"]);
+            expect(archive.tableById.get("Table0")).toEqual({id: [1, 2], A: ["x", "y"], B: [10, 20]});
+        });
+
+        it("Removes a column twice", function () {
+            archive.removeCols("Table0", ["B", "B"]);
+            expect(archive.tableById.get("Table0")).toEqual({id: [1, 2], A: ["x", "y"]});
+        });
+
+        it("Removes id column", function () {
+            expect(() => archive.removeCols("Table0", ["id"])).toThrow(Error, "Can't remove 'id' column");
+        });
+
+        it("Warns if the table is undefined", function () {
+            archive.removeCols("Unknown", ["B"]);
+            expect(warnMock).toHaveBeenCalledWith("GrEI: Table 'Unknown' not found");
+        });
+    });
+
     describe("renameTable", function () {
         let archive: Archive;
         let originalWarn: typeof console.warn;
@@ -189,6 +322,86 @@ describe("Archive", function () {
             archive.renameTable("Table10", "Table2");
 
             expect(warnMock).toHaveBeenCalledWith("GrEI: Table 'Table10' not found");
+        });
+    });
+
+    describe("removeTable", function () {
+        it("Removes the table", function () {
+            const tableById = new Map<string, grist.TableData>([
+                ["Table0", {id: [1], A: ["t0"]}],
+                ["Table1", {id: [2], A: ["t1"]}],
+                ["Meta", META_TABLE]
+            ]);
+            const archive = new Archive(tableById, new Map(), "Meta");
+
+            archive.removeTable("Table0");
+            expect(Array.from(archive.tablesIds)).toEqual(["Table1"]);
+        });
+
+        it("Removes the Meta table", function () {
+            const tableById = new Map<string, grist.TableData>([
+                ["Table0", {id: [1], A: ["t0"]}],
+                ["Table1", {id: [2], A: ["t1"]}],
+                ["MetaX", META_TABLE]
+            ]);
+            const archive = new Archive(tableById, new Map(), "MetaX");
+
+            expect(
+                () => archive.removeTable("MetaX")
+            ).toThrow("Can't remove 'MetaX' table");
+        });
+    });
+
+    describe("duplicateTable", function () {
+        let archive: Archive;
+        let originalWarn: typeof console.warn;
+        let warnMock: ReturnType<typeof mockFn>;
+
+        beforeEach(function () {
+            const tableById = new Map<string, grist.TableData>([
+                ["Table0", {id: [1], A: ["t0"]}],
+                ["Table1", {id: [1], A: ["t1"]}],
+                ["Meta", META_TABLE]
+            ]);
+            archive = new Archive(tableById, new Map(), "Meta");
+
+            originalWarn = console.warn;
+            warnMock = mockFn(() => {});
+            console.warn = warnMock;
+        });
+
+        afterEach(() => {
+            console.warn = originalWarn;
+        });
+
+        it("Duplicates the table with a deep copy", function () {
+            archive.duplicateTable("Table0", "Table0Copy");
+
+            let table0Copy = archive.tableById.get("Table0Copy");
+            assertDefined(table0Copy);
+            expect(table0Copy).toEqual({id: [1], A: ["t0"]});
+            expect(table0Copy).not.toExactlyEqual(archive.tableById.get("Table0"));
+        });
+
+        it("Duplicates the table to itself", function () {
+            archive.duplicateTable("Table0", "Table0");
+            expect(archive.tableById.get("Table0")).toEqual({id: [1], A: ["t0"]});
+            expect(warnMock).toHaveBeenCalledWith("GrEI: Table 'Table0' won't be duplicated");
+        });
+
+        it("Duplicates the table to an existing table", function () {
+            archive.duplicateTable("Table0", "Table1");
+
+            expect(Array.from(archive.tablesIds)).toEqual(["Table0", "Table1"]);
+            let table1 = archive.tableById.get("Table1");
+            assertDefined(table1);
+            expect(table1).toEqual({id: [1], A: ["t0"]});
+            expect(table1).not.toExactlyEqual(archive.tableById.get("Table0"));
+        });
+
+        it("Warns if the table is undefined", function () {
+            archive.duplicateTable("Unknown", "Table0Copy");
+            expect(warnMock).toHaveBeenCalledWith("GrEI: Table 'Unknown' not found");
         });
     });
 });

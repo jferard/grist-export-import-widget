@@ -203,15 +203,15 @@ export interface Output {
  * Represents a console output.
  * @implements Output
  */
-class ConsoleOutput implements Output {
+export class ConsoleOutput implements Output {
     /**
      * Begin.
      * @param {string} title - title string.
      * @param {string} [info] - info.
      */
     begin(title: string, info?: string) {
-        console.info("> begin output");
-        console.info(`title: ${title}`);
+        console.info("GrEI: > begin output");
+        console.info(`GrEI: title: ${title}`);
         if (info !== undefined) {
             this.next(info);
         }
@@ -223,7 +223,7 @@ class ConsoleOutput implements Output {
      */
     next(info: string) {
         if (info !== undefined) {
-            console.info(`* info: ${info}`);
+            console.info(`GrEI: * info: ${info}`);
         }
     }
 
@@ -233,7 +233,7 @@ class ConsoleOutput implements Output {
      */
     err(err: unknown) {
         if (err !== undefined) {
-            console.error("> err: ${err}`")
+            console.error(`GrEI: !ERR: ${err}`);
         }
     }
 
@@ -241,7 +241,7 @@ class ConsoleOutput implements Output {
      * End.
      */
     end() {
-        console.info("> end output");
+        console.info("GrEI: > end output");
     }
 }
 
@@ -406,7 +406,7 @@ export class ArchiveCreator {
 /**
  * Represents an default archive exporter.
  */
-class ArchiveExporter {
+export class ArchiveExporter {
     /** the internal parameters */
     parameters: ExpImpParameters;
 
@@ -589,14 +589,23 @@ export class Archive {
             return;
         }
 
+        if (Object.keys(newNameByOldName).includes("id") && !Object.values(newNameByOldName).includes("id")) {
+            throw new Error("Can't remove 'id' key");
+        }
+
         const newTable: grist.TableData = {id: []};
         const keys = Object.keys(table);
         keys.forEach((key) => {
             let newKey = newNameByOldName[key];
             if (newKey === undefined) {
-                newKey = key;
+                newTable[key] = table[key];
             }
-            newTable[newKey] = table[key];
+        });
+        keys.forEach((key) => {
+            let newKey = newNameByOldName[key];
+            if (newKey !== undefined) {
+                newTable[newKey] = table[key];
+            }
         });
         this.tableById.set(tableId, newTable);
     }
@@ -611,6 +620,9 @@ export class Archive {
         if (table === undefined) {
             console.warn(`GrEI: Table '${tableId}' not found`);
             return;
+        }
+        if (colNames.includes("id")) {
+            throw new Error("Can't remove 'id' column");
         }
 
         const newTable: grist.TableData = {id: []};
@@ -647,6 +659,9 @@ export class Archive {
      * @param {string} srcTableId - src table unique identifier.
      */
     removeTable(srcTableId: string) {
+        if (srcTableId === this.metaTableId) {
+            throw new Error(`Can't remove '${this.metaTableId}' table`);
+        }
         this.tableById.delete(srcTableId);
     }
 
@@ -656,6 +671,10 @@ export class Archive {
      * @param {string} newTableId - new table unique identifier.
      */
     duplicateTable(curTableId: string, newTableId: string) {
+        if (curTableId === newTableId) {
+            console.warn(`GrEI: Table '${curTableId}' won't be duplicated`);
+            return;
+        }
         const table = this.tableById.get(curTableId);
         if (table === undefined) {
             console.warn(`GrEI: Table '${curTableId}' not found`);
@@ -701,7 +720,7 @@ export class Archive {
         const table: grist.TableData = {id: []};
         const keys = Object.keys(rows[0]);
         if (!keys.includes("id")) {
-            throw new Error(`Key "id" not found in "${keys}"`);
+            throw new Error(`Key 'id' not found in ${keys.sort()}`);
         }
         keys.forEach((key) => {
             table[key] = [];
@@ -1460,7 +1479,7 @@ grist.ready({
  * @param {ExpImpUserParameters} userParameters - user parameters.
  * @returns {Promise<ExpImpParameters>}
  */
-async function fixParameters(userParameters: ExpImpUserParameters): Promise<ExpImpParameters> {
+export async function fixParameters(userParameters: ExpImpUserParameters): Promise<ExpImpParameters> {
     const importOptions: ExpImpImportOptions = {
         ...defaultExpImpParameters.importOptions,
         ...(userParameters.importOptions ?? {}),
@@ -1510,7 +1529,7 @@ async function fixParameters(userParameters: ExpImpUserParameters): Promise<ExpI
  * @param {ExpImpUserParameters} userParameters - user parameters.
  * @returns {void}
  */
-async function main(userParameters: ExpImpUserParameters) {
+export async function main(userParameters: ExpImpUserParameters) {
     const docApi: grist.GristDocAPI = grist.docApi;
     console.info("GrEI: User parameters", userParameters);
 

@@ -9,11 +9,7 @@ import {
     Output
 } from "../src/exp_imp";
 import sinon from 'sinon';
-
-const META_TABLE = {id:[1], TemplateId: ["MyTool"], Version: ["1.0"]};
-const TOKEN = {
-    token: "_token_", baseUrl: "https://expimp.example", ttlMsecs: 1000
-};
+import {META_TABLE, TOKEN} from "./tests_helper";
 
 describe("ArchiveImporterFactory", function () {
     it("Builds an archive importer", async function () {
@@ -336,5 +332,135 @@ describe("ArchiveImporter", function () {
         expect(applyUserActionsMock).toHaveBeenNthCalledWith(4, [
             ["BulkUpdateRecord", "Table0", [200, 201], {B: ["trigger1", "trigger2"]}],
         ]);
+    });
+
+    describe("ArchiveImporter.importArchive", function () {
+        it("Logs an error when overwriting a table referenced by an non-overwritten table", async function () {
+            // arrange
+            const output = mockObject<Output>({
+                begin: mockFn().returns(undefined),
+                next: mockFn().returns(undefined),
+                err: mockFn().returns(undefined),
+                end: mockFn().returns(undefined),
+            });
+
+            const docApi = mockObject<grist.GristDocAPI>({
+                getAccessToken: mockFn().resolvesTo(TOKEN),
+                fetchTable: mockFn(async (tableId): Promise<grist.TableData> => {
+                    if (tableId === "Meta") { return META_TABLE; }
+                    if (tableId === "Target") { return {id: [10, 20]}; }
+                    if (tableId === "_grist_Tables") {
+                        return {
+                            id: [1, 2, 3],
+                            tableId: ["Meta", "Target", "Source"],
+                            summarySourceTable: [0, 0],
+                        };
+                    }
+                    if (tableId === "_grist_Tables_column") {
+                        return {
+                            id: [1, 2],
+                            parentId: [3, 3],
+                            colId: ["Name", "TargetRef"],
+                            type: ["Text", "Ref:Target"],
+                            isFormula: [false, false],
+                            formula: ["", ""],
+                        };
+                    }
+                    throw new Error(tableId);
+                }),
+                applyUserActions: mockFn().resolvesTo({retValues: [[100]]}),
+            });
+
+            const archive = new Archive(
+                new Map<string, grist.TableData>([
+                    ["Meta", META_TABLE],
+                    ["Target", {id: [1], A: ["T0"]}],
+                ]),
+                new Map(),
+                "Meta"
+            );
+            archive.forceOverwrite("Target");
+
+            const parameters = {
+                ...defaultExpImpParameters,
+                output,
+                translate: (key: string, vars?: any) => `${key}: ${vars?.text ?? ""}`,
+            };
+
+            // act
+            const importer = await new ArchiveImporterFactory().create(docApi, parameters);
+            await importer.importArchive(archive);
+
+            // assert
+            expect(output.err).toHaveBeenCalledWith("Following dependencies have been found: Source -> Target");
+            expect(docApi.applyUserActions).toHaveBeenNthCalledWith(1, [
+                ["BulkRemoveRecord", "Target", [10, 20]],
+            ]);
+        });
+    });
+
+    describe("ArchiveImporter.#uploadAttachments", function () {
+        const originalFetch = globalThis.fetch;
+
+        afterEach(function () {
+            globalThis.fetch = originalFetch;
+        });
+
+        it("Uploads attachments and replaces old IDs with new IDs", async function () {
+            // arrange
+            const docApi = mockObject<grist.GristDocAPI>({
+                getAccessToken: mockFn().resolvesTo(TOKEN),
+                fetchTable: mockFn(async (tableId): Promise<grist.TableData> => {
+                    if (tableId === "Meta") { return META_TABLE; }
+                    if (tableId === "_grist_Tables") {
+                        return {
+                            id: [1, 2],
+                            tableId: ["Meta", "Table0"],
+                            summarySourceTable: [0, 0],
+                        };
+                    }
+                    if (tableId === "_grist_Tables_column") {
+                        return {
+                            id: [1],
+                            parentId: [2],
+                            colId: ["Files"],
+                            type: ["Attachments"],
+                            isFormula: [false],
+                            formula: [""],
+                        };
+                    }
+                    throw new Error(tableId);
+                }),
+                applyUserActions: mockFn().resolvesTo({retValues: [[10]]}),
+            });
+
+            globalThis.fetch = mockFn(async (url, init) => {
+                expect(url).toEqual("https://expimp.example/attachments?auth=_token_");
+                expect(init?.method).toEqual("POST");
+                expect(init?.body).toBeA(FormData);
+                return new Response(JSON.stringify([99]), {status: 200});
+            });
+
+            const archive = new Archive(
+                new Map<string, grist.TableData>([
+                    ["Meta", META_TABLE],
+                    ["Table0", {id: [1], Files: [["L", 42], null]}],
+                ]),
+                new Map([
+                    [42, {name: "note.txt", type: "text/plain", bytes: new TextEncoder().encode("abc")}],
+                ]),
+                "Meta"
+            );
+
+            // act
+            const importer = await new ArchiveImporterFactory().create(docApi, defaultExpImpParameters);
+            await importer.importArchive(archive);
+
+            // assert
+            expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+            expect(docApi.applyUserActions).toHaveBeenNthCalledWith(2, [
+                ["BulkAddRecord", "Table0", [null, null], {Files: [["L", 99], null]}],
+            ]);
+        });
     });
 });
